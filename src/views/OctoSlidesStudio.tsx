@@ -12,6 +12,7 @@ import ThemePicker from "@/components/octoslides/ThemePicker";
 import GeneratingSlide, { GeneratingField, GeneratingStyles } from "@/components/octoslides/GeneratingSlide";
 import { fetchWithUserAuthorization } from "@/services/authenticatedFetch";
 import FullEditor from "@/components/octoslides/FullEditor";
+import GuidedSlides from "@/components/octoslides/GuidedSlides";
 
 /**
  * OctoSlides studio for the pptxgenjs designer (/api/octoslides).
@@ -29,6 +30,8 @@ const SIDE_DEFAULT = 360;
 
 /** Each deck has its own address, so reload, back and new tabs keep it. */
 const STUDIO_PATH = "/octopilot-slides";
+/** Guided slides: plan each slide and its script, then the deck is made. */
+const GUIDED_PATH = "/octopilot-slides/guided";
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function runIdFromPath(pathname: string): string | null {
   const m = pathname.match(/^\/octopilot-slides\/([^/]+)\/?$/);
@@ -116,6 +119,7 @@ async function jsonOrError(res: Response) {
 
 export default function OctoSlidesStudio({ onBack, initialRunId = null }: Props) {
   const [runId, setRunId] = useState<string | null>(null);
+  const [guided, setGuided] = useState(false);
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [question, setQuestion] = useState<{ question: string; kind?: "slide_count" | "color_theme" | "other"; suggestions?: string[] } | null>(null);
@@ -484,6 +488,7 @@ export default function OctoSlidesStudio({ onBack, initialRunId = null }: Props)
 
   const openRun = (id: string, push = true) => {
     resetDeck();
+    setGuided(false);
     setRunId(id);
     connect(id);
     if (push) setPath(`${STUDIO_PATH}/${id}`);
@@ -491,22 +496,36 @@ export default function OctoSlidesStudio({ onBack, initialRunId = null }: Props)
 
   const newDeck = () => {
     resetDeck();
+    setGuided(false);
     setPath(STUDIO_PATH);
+  };
+
+  const openGuided = (push = true) => {
+    resetDeck();
+    setGuided(true);
+    if (push) setPath(GUIDED_PATH);
   };
 
   // open the deck in the address on arrival, and follow back / forward
   const openRunRef = useRef(openRun);
   const newDeckRef = useRef(resetDeck);
+  const openGuidedRef = useRef(openGuided);
   useEffect(() => {
     openRunRef.current = openRun;
-    newDeckRef.current = resetDeck;
+    newDeckRef.current = () => {
+      resetDeck();
+      setGuided(false);
+    };
+    openGuidedRef.current = openGuided;
   });
   useEffect(() => {
     if (initialRunId && RUN_ID.test(initialRunId)) openRunRef.current(initialRunId.toLowerCase(), false);
+    else if (initialRunId === "guided" || window.location.pathname === GUIDED_PATH) openGuidedRef.current(false);
     else if (window.location.pathname === "/") setPath(STUDIO_PATH);
     const onPop = () => {
       const id = runIdFromPath(window.location.pathname);
       if (id) openRunRef.current(id, false);
+      else if (window.location.pathname === GUIDED_PATH) openGuidedRef.current(false);
       else if (window.location.pathname.startsWith(STUDIO_PATH)) newDeckRef.current();
     };
     window.addEventListener("popstate", onPop);
@@ -803,6 +822,24 @@ export default function OctoSlidesStudio({ onBack, initialRunId = null }: Props)
           Say what the deck is for, who will see it and roughly how long it is. Attach one of your Octopilot documents to build it from your own essay and sources.
         </p>
       </div>
+      <button
+        type="button"
+        onClick={() => openGuided()}
+        className="state group flex w-full items-center gap-4 rounded-[var(--md-shape-l)] p-4 text-left transition-transform duration-200 hover:-translate-y-0.5"
+        style={{ background: "var(--md-primary-container)", color: "var(--md-on-primary-container)" }}
+      >
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="5" width="13" height="10" rx="2" />
+          <path d="M19 8v9a2 2 0 0 1-2 2H7M7 9h5M7 12h3" />
+        </svg>
+        <span className="min-w-0 flex-1">
+          <span className="t-title-s block">Guided slides</span>
+          <span className="t-body-s block opacity-80">Plan each slide and its script first, then the deck is made</span>
+        </span>
+        <svg className="transition-transform duration-200 group-hover:translate-x-1" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="M5 12h14m-6-6 6 6-6 6" />
+        </svg>
+      </button>
       {recentError ? (
         <div className="flex items-center gap-3 rounded-[var(--md-shape-m)] px-4 py-3" style={{ background: "var(--md-error-container)", color: "var(--md-on-error-container)" }}>
           <p className="t-body-m flex-1">Couldn&apos;t load your decks.</p>
@@ -881,6 +918,12 @@ export default function OctoSlidesStudio({ onBack, initialRunId = null }: Props)
       <AppHeader left={<BackToHome onClick={onBack} />} right={<MainHeaderActions />} />
 
       <div className="relative mt-[var(--os-header)] flex min-h-0 flex-1 overflow-hidden" style={{ ["--os-header" as string]: `${headerH}px` }}>
+        {guided ? (
+          <GuidedSlides
+            onExit={newDeck}
+            onOpenDeck={(id) => openRun(id)}
+          />
+        ) : (<>
         {/* ══ Sidebar ══ */}
         <aside
           className={`relative flex w-full shrink-0 flex-col md:w-[var(--os-side)] ${mobilePane === "slides" ? "hidden md:flex" : "flex"} ${editorMode ? "os-sidebar-exit" : ""}`}
@@ -1309,6 +1352,7 @@ export default function OctoSlidesStudio({ onBack, initialRunId = null }: Props)
           onAsk={(text, target) => sendFollowUp(text, target, active)} question={question?.question ?? null} onAnswer={answer}
           onClose={closeEditor} onDownload={() => void download()} onPresent={() => void present()}
           busy={busy} saving={saving} notice={notice} onDismissNotice={() => setNotice(null)} />}
+        </>)}
       </div>
     </div>
   );
