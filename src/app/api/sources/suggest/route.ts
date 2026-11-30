@@ -3,30 +3,19 @@ import { requireAuthenticatedRequest } from "@/server/routeAuth";
 import { getOpenRouterConfig } from "@/server/backendConfig";
 import { getHumanizerApiKey } from "@/server/backendConfig";
 
-async function humanizeWithUndetectable(text: string, apiKey: string): Promise<string> {
-  const submitRes = await fetch("https://humanize.undetectable.ai/submit", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", apikey: apiKey },
-    body: JSON.stringify({ content: text, readability: "High School", purpose: "Essay", strength: "More Human", model: "v11" }),
-  });
-  if (!submitRes.ok) return text;
-  const { id } = await submitRes.json() as { id?: string };
-  if (!id) return text;
-
-  // Poll up to 20s
-  for (let i = 0; i < 10; i++) {
-    await new Promise((r) => setTimeout(r, 2000));
-    const docRes = await fetch("https://humanize.undetectable.ai/document", {
+async function humanizeSuggestion(text: string, apiKey: string): Promise<string> {
+  try {
+    const res = await fetch("https://www.stealthgpt.ai/api/stealthify", {
       method: "POST",
-      headers: { "Content-Type": "application/json", apikey: apiKey },
-      body: JSON.stringify({ id }),
+      headers: { "Content-Type": "application/json", "api-token": apiKey },
+      body: JSON.stringify({ prompt: text, rephrase: true, tone: "HighSchool", mode: "Low", detector: "GPTZero" }),
     });
-    if (!docRes.ok) break;
-    const doc = await docRes.json() as { output?: string; status?: string };
-    if (doc.output) return doc.output;
-    if (doc.status === "failed") break;
+    if (!res.ok) return text;
+    const data = await res.json() as { result?: string };
+    return data.result?.trim() || text;
+  } catch {
+    return text;
   }
-  return text;
 }
 
 export async function POST(request: NextRequest) {
@@ -76,8 +65,8 @@ ${essayContext.slice(-500)}
     let suggestion = data.choices?.[0]?.message?.content?.trim() ?? "";
 
     if (humanize && suggestion) {
-      const humKey = await getHumanizerApiKey("undetectable");
-      suggestion = await humanizeWithUndetectable(suggestion, humKey);
+      const humKey = await getHumanizerApiKey("stealthgpt");
+      suggestion = await humanizeSuggestion(suggestion, humKey);
     }
 
     return NextResponse.json({ suggestion });

@@ -681,8 +681,11 @@ function applyAnswerToContext(ctx: AgentContext, field: string, value: unknown):
   }
 
   if (field === "humanizerChoice") {
-    if (stringValue === "StealthGPT" || stringValue === "UndetectableAI" || stringValue === "Skip") {
-      ctx.humanizeChoice = stringValue as HumanizeChoice;
+    // "Humanize" is the current chip; StealthGPT/UndetectableAI are older answers.
+    if (stringValue === "Skip") {
+      ctx.humanizeChoice = "Skip";
+    } else if (stringValue === "Humanize" || stringValue === "StealthGPT" || stringValue === "UndetectableAI") {
+      ctx.humanizeChoice = "StealthGPT" as HumanizeChoice;
     }
     return;
   }

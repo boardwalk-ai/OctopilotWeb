@@ -136,16 +136,15 @@ function makeQuestion(field: GhostwriterQuestionField): GhostwriterQuestion {
       return {
         id: randomUUID(),
         field,
-        prompt: "Which humanizer should I use?",
-        helperText: "We recommend using StealthGPT for best results.",
+        prompt: "Run the humanizer on your essay?",
         inputType: "text",
-        suggestions: ["StealthGPT", "UndetectableAI"],
+        suggestions: ["Humanize"],
       };
     case "paragraphSplitChoice":
       return {
         id: randomUUID(),
         field,
-        prompt: "StealthGPT merged your essay into a single paragraph. How should I restore the paragraph breaks?",
+        prompt: "The humanizer merged your essay into a single paragraph. How should I restore the paragraph breaks?",
         helperText: "Pick “AI split” to let me re-break the paragraphs automatically using your outline, or “Manual” to split them yourself in the editor.",
         inputType: "text",
         suggestions: ["AI split", "Manual"],
@@ -323,7 +322,7 @@ export function advanceGhostwriterRunWithTool(runId: string, payload: { toolName
     const humanized = r.humanized || "";
     run.state.context.humanizedContent = humanized;
     run.state.context.humanizeProvider = provider;
-    run.state.steps = setStep(run.state.steps, 11, "completed", `Humanized with ${provider || "AI"}.`);
+    run.state.steps = setStep(run.state.steps, 11, "completed", "Humanized.");
 
     // StealthGPT merges paragraphs into one block. Ask the user whether we
     // should re-break them with AI, or let them do it manually in the editor.
@@ -336,7 +335,7 @@ export function advanceGhostwriterRunWithTool(runId: string, payload: { toolName
       });
     }
 
-    // UndetectableAI preserves paragraph breaks — skip splitting and package directly.
+    // Fallback when no provider came back: skip splitting and package directly.
     run.state.steps = setStep(run.state.steps, 12, "completed", "Paragraph structure preserved by humanizer.");
     run.state.steps = setStep(run.state.steps, 13, "running");
     return finalizeState(run, {
@@ -400,19 +399,22 @@ export function answerGhostwriterRun(runId: string, answer: { field: Ghostwriter
     if (choice === "no") {
       return finalizeState(run, { status: "finished", pendingToolCall: null, pendingQuestion: null });
     }
-    return finalizeState(run, {
-      status: "waiting_for_user",
-      pendingToolCall: null,
-      pendingQuestion: makeQuestion("humanizerChoice"),
-    });
-  }
-
-  if (answer.field === "humanizerChoice") {
+    // One humanizer only: go straight to it, no provider question.
     run.state.steps = setStep(run.state.steps, 11, "running");
     return finalizeState(run, {
       status: "running",
       pendingQuestion: null,
-      pendingToolCall: makeToolCall("humanize_essay", { provider: String(answer.value) }),
+      pendingToolCall: makeToolCall("humanize_essay", { provider: "StealthGPT" }),
+    });
+  }
+
+  if (answer.field === "humanizerChoice") {
+    // Still answered by the workflow's retry prompt and by runs started earlier.
+    run.state.steps = setStep(run.state.steps, 11, "running");
+    return finalizeState(run, {
+      status: "running",
+      pendingQuestion: null,
+      pendingToolCall: makeToolCall("humanize_essay", { provider: "StealthGPT" }),
     });
   }
 

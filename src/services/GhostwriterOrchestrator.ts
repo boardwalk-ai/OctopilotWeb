@@ -346,25 +346,15 @@ export class GhostwriterOrchestrator {
             .join("\n\n");
     }
 
-    static async humanizeEssay(provider: string): Promise<string> {
+    static async humanizeEssay(): Promise<string> {
         const essay = Organizer.get().generatedEssay || "";
         if (!essay) throw new Error("No essay content to humanize.");
 
-        if (provider === "StealthGPT") {
-            return HumanizerService.stealthGPT({
-                prompt: essay,
-                rephrase: true,
-                educationLevel: "Standard",
-                strength: "Medium",
-            });
-        }
-
-        // Default: UndetectableAI
-        return HumanizerService.undetectableAI({
-            content: essay,
-            readability: "University",
-            purpose: "Essay",
-            strength: "More Human",
+        return HumanizerService.stealthGPT({
+            prompt: essay,
+            rephrase: true,
+            educationLevel: "Standard",
+            strength: "Medium",
         });
     }
 
@@ -480,8 +470,9 @@ export class GhostwriterOrchestrator {
                 return { title: snapshot.title, pageCount: snapshot.pages.length };
             }
             case "humanize_essay": {
-                const provider = String(toolCall.args?.provider || "UndetectableAI");
-                const humanized = await GhostwriterOrchestrator.humanizeEssay(provider);
+                // Only one humanizer remains; any older provider value maps to it.
+                const provider = "StealthGPT";
+                const humanized = await GhostwriterOrchestrator.humanizeEssay();
                 return { humanized, provider };
             }
             case "split_paragraphs": {

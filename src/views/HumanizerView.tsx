@@ -85,7 +85,7 @@ export default function HumanizerView({ onNext }: HumanizerViewProps) {
     const org = useOrganizer();
     const textAreaRef = useRef<HTMLTextAreaElement | null>(null);
 
-    const [selectedAIEngine, setSelectedAIEngine] = useState<HumanizerOption>("undetectable");
+    const [selectedAIEngine, setSelectedAIEngine] = useState<HumanizerOption>("stealthgpt");
     const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
     const [textEditable, setTextEditable] = useState(org.generatedEssay || "");
     const [isHumanizing, setIsHumanizing] = useState(false);
@@ -98,12 +98,6 @@ export default function HumanizerView({ onNext }: HumanizerViewProps) {
         strength: "Medium",
         detector: "GPTZero",
         rephrase: false,
-    });
-
-    const [undetectableParams, setUndetectableParams] = useState({
-        readability: "University",
-        purpose: "Essay",
-        strength: "More Human",
     });
 
     const handleHumanize = async () => {
@@ -120,23 +114,13 @@ export default function HumanizerView({ onNext }: HumanizerViewProps) {
                 await CreditService.ensureSufficientHumanizerCreditsForWords(selectedWords);
             }
 
-            let resultText = "";
-            if (selectedAIEngine === "stealthgpt") {
-                resultText = await HumanizerService.stealthGPT({
-                    prompt: textEditable,
-                    rephrase: stealthParams.rephrase,
-                    educationLevel: stealthParams.educationLevel,
-                    strength: stealthParams.strength,
-                    detector: stealthParams.detector,
-                });
-            } else {
-                resultText = await HumanizerService.undetectableAI({
-                    content: textEditable,
-                    readability: undetectableParams.readability,
-                    purpose: undetectableParams.purpose,
-                    strength: undetectableParams.strength,
-                });
-            }
+            const resultText = await HumanizerService.stealthGPT({
+                prompt: textEditable,
+                rephrase: stealthParams.rephrase,
+                educationLevel: stealthParams.educationLevel,
+                strength: stealthParams.strength,
+                detector: stealthParams.detector,
+            });
 
             if (!org.isTestMode) {
                 const selectedWords = typeof org.wordCount === "number" ? org.wordCount : CreditService.countWords(textEditable);
@@ -219,7 +203,7 @@ export default function HumanizerView({ onNext }: HumanizerViewProps) {
 
                         <div className="mt-7 text-center">
                             <h2 className="text-[26px] font-bold tracking-tight text-white">
-                                {selectedAIEngine === "stealthgpt" ? "StealthGPT" : "Undetectable AI"} is refining your draft
+                                Refining your draft
                             </h2>
                             <p className="mx-auto mt-3 max-w-[360px] text-[14px] leading-6 text-white/58">
                                 Reworking sentence flow, smoothing phrasing, and pushing the essay toward a more natural human voice.
@@ -274,13 +258,6 @@ export default function HumanizerView({ onNext }: HumanizerViewProps) {
                     <p className={`mb-6 text-[18px] text-white/60 ${styles.humanizerSubtitle}`}>
                         Make your essay undetectable by AI detection tools
                     </p>
-                    <div className={`flex items-center gap-3 text-[14px] font-bold text-white/50 ${styles.humanizerCurrent}`}>
-                        <span className={styles.humanizerCurrentLabel}>Current Humanizer:</span>
-                        <span className={`flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-4 py-1.5 text-white ${styles.humanizerCurrentPill}`}>
-                            <div className={`h-2 w-2 rounded-full ${selectedAIEngine === "stealthgpt" ? "bg-red-500" : "bg-blue-500"}`} />
-                            {selectedAIEngine === "stealthgpt" ? "StealthGPT" : "Undetectable AI"}
-                        </span>
-                    </div>
                 </div>
 
                 <div className={`mb-8 w-full rounded-[20px] border border-white/[0.08] bg-[#0f0f0f] p-6 shadow-sm ${styles.humanizerDisclaimer}`}>
@@ -312,60 +289,16 @@ export default function HumanizerView({ onNext }: HumanizerViewProps) {
                         </svg>
                         <h2 className={`text-[20px] font-bold text-white ${styles.humanizerEngineTitle}`}>AI Humanizer</h2>
                     </div>
-                    <p className={`mb-8 text-[14px] font-medium text-white/40 ${styles.humanizerEngineCopy}`}>Select a humanizer and configure its settings</p>
+                    <p className={`mb-8 text-[14px] font-medium text-white/40 ${styles.humanizerEngineCopy}`}>Adjust how the rewrite should sound</p>
 
                     <div className={`grid grid-cols-1 gap-6 md:grid-cols-2 ${styles.humanizerEngineGrid}`}>
-                        <div
-                            onClick={() => setSelectedAIEngine("undetectable")}
-                            className={`cursor-pointer rounded-[20px] border-2 p-6 transition-all ${styles.humanizerEngineCard} ${selectedAIEngine === "undetectable" ? "border-blue-500 bg-white/[0.02]" : "border-white/[0.04] bg-transparent opacity-50 hover:opacity-80"}`}
-                        >
-                            <div className={`mb-6 flex items-center gap-3 ${styles.humanizerCardHead}`}>
-                                <div className={`h-3 w-3 rounded-full bg-[#3b82f6] ${styles.humanizerCardDot}`} />
-                                <h3 className={`text-[18px] font-bold text-white ${styles.humanizerCardTitle}`}>Undetectable AI</h3>
-                                <span className={`rounded-full bg-orange-500/20 px-3 py-1 text-[11px] font-bold text-orange-400 ${styles.humanizerCardBadge}`}>Recommended</span>
-                            </div>
-
-                            <div className={`flex flex-col gap-5 ${styles.humanizerCardFields}`}>
-                                <div>
-                                    <label className={`mb-2 block text-[13px] font-bold text-white/80 ${styles.humanizerFieldLabel}`}>Readability</label>
-                                    <CustomSelect
-                                        engine="undetectable"
-                                        disabled={selectedAIEngine !== "undetectable"}
-                                        value={undetectableParams.readability}
-                                        onChange={(val) => setUndetectableParams({ ...undetectableParams, readability: val })}
-                                        options={["High School", "University", "Doctorate"]}
-                                    />
-                                </div>
-                                <div>
-                                    <label className={`mb-2 block text-[13px] font-bold text-white/80 ${styles.humanizerFieldLabel}`}>Purpose</label>
-                                    <CustomSelect
-                                        engine="undetectable"
-                                        disabled={selectedAIEngine !== "undetectable"}
-                                        value={undetectableParams.purpose}
-                                        onChange={(val) => setUndetectableParams({ ...undetectableParams, purpose: val })}
-                                        options={["Essay", "Article", "Marketing"]}
-                                    />
-                                </div>
-                                <div>
-                                    <label className={`mb-2 block text-[13px] font-bold text-white/80 ${styles.humanizerFieldLabel}`}>Strength</label>
-                                    <CustomSelect
-                                        engine="undetectable"
-                                        disabled={selectedAIEngine !== "undetectable"}
-                                        value={undetectableParams.strength}
-                                        onChange={(val) => setUndetectableParams({ ...undetectableParams, strength: val })}
-                                        options={["Quality", "Balance", "More Human"]}
-                                    />
-                                </div>
-                            </div>
-                        </div>
-
                         <div
                             onClick={() => setSelectedAIEngine("stealthgpt")}
                             className={`cursor-pointer rounded-[20px] border-2 p-6 transition-all ${styles.humanizerEngineCard} ${selectedAIEngine === "stealthgpt" ? "border-[#a855f7] bg-white/[0.02]" : "border-white/[0.04] bg-transparent opacity-50 hover:opacity-80"}`}
                         >
                             <div className={`mb-6 flex items-center gap-3 ${styles.humanizerCardHead}`}>
                                 <div className={`h-3 w-3 rounded-full bg-[#a855f7] ${styles.humanizerCardDot}`} />
-                                <h3 className={`text-[18px] font-bold text-white ${styles.humanizerCardTitle}`}>StealthGPT</h3>
+                                <h3 className={`text-[18px] font-bold text-white ${styles.humanizerCardTitle}`}>Settings</h3>
                             </div>
 
                             <div className={`flex flex-col gap-5 ${styles.humanizerCardFields}`}>

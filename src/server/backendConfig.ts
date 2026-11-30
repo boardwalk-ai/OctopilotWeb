@@ -186,9 +186,9 @@ export async function getOpenRouterConfigForRun(
   return { apiKey: runKey, model };
 }
 
-export async function getHumanizerApiKey(provider: "stealthgpt" | "undetectable") {
+export async function getHumanizerApiKey(provider: "stealthgpt") {
   const settings = await getBackendSettings();
-  const key = provider === "stealthgpt" ? settings.stealthgpt_api_key : settings.undetectable_api_key;
+  const key = settings.stealthgpt_api_key;
 
   if (!key) {
     throw new Error(`No ${provider} API key is configured.`);

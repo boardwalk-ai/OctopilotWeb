@@ -218,13 +218,11 @@ type StepError = {
   recovery: RecoveryAction[];
 };
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function getRecoveryActions(toolName: string, args?: Record<string, unknown>): RecoveryAction[] {
   const actions: RecoveryAction[] = [{ kind: "retry", label: "Retry" }];
 
   if (toolName === "humanize_essay") {
-    const current = String(args?.provider || "");
-    const other = current === "StealthGPT" ? "UndetectableAI" : "StealthGPT";
-    actions.push({ kind: "swap_humanizer", label: `Try ${other}`, provider: other });
     actions.push({ kind: "skip_humanize", label: "Skip & finish" });
   }
 
@@ -1648,10 +1646,9 @@ export default function GhostwriterWorkflowView({ draft, onBack, onThreadCreated
     setDisplayedQuestion({
       id: `retry-${Date.now()}`,
       field: "humanizerChoice",
-      prompt: "Which humanizer should I try this time?",
-      helperText: "We recommend using StealthGPT for best results.",
+      prompt: "Run the humanizer again?",
       inputType: "text",
-      suggestions: ["StealthGPT", "UndetectableAI"],
+      suggestions: ["Humanize"],
     });
   };
 
@@ -2531,7 +2528,7 @@ export default function GhostwriterWorkflowView({ draft, onBack, onThreadCreated
               <div key={idx} className={styles.humanizedSection}>
                 <div className={styles.humanizedHeader}>
                   <span className={styles.humanizedLabel}>
-                    Humanized · {box.provider}
+                    Humanized
                   </span>
                   <div className={styles.humanizedActions}>
                     <button

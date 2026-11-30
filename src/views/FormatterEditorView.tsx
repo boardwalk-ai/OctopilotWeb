@@ -1385,14 +1385,10 @@ export default function FormatterEditorView({ onBack, onFinish }: Props) {
   const [formatStyle, setFormatStyle] = useState<FormatStyleId>("mla");
 
   /* ── Paraphraser panel ── */
-  const [humProvider, setHumProvider] = useState<"StealthGPT" | "UndetectableAI">("StealthGPT");
   const [stealthRephrase, setStealthRephrase] = useState(false);
   const [stealthEducation, setStealthEducation] = useState("Standard");
   const [stealthStrength, setStealthStrength] = useState("Medium");
   const [stealthDetector, setStealthDetector] = useState("GPTZero");
-  const [uaiReadability, setUaiReadability] = useState("University");
-  const [uaiPurpose, setUaiPurpose] = useState("Essay");
-  const [uaiStrength, setUaiStrength] = useState("More Human");
   const [humInput, setHumInput] = useState("");
   const [humOutput, setHumOutput] = useState("");
   const [humPanelLoading, setHumPanelLoading] = useState(false);
@@ -3018,21 +3014,6 @@ export default function FormatterEditorView({ onBack, onFinish }: Props) {
     setEditorKey((k) => k + 1);
   }, [parsedResult, citCards]);
 
-  /* ── Humanize: poll Undetectable document ── */
-  const pollUndetectableDoc = useCallback(async (id: string): Promise<string> => {
-    for (let i = 0; i < 15; i++) {
-      if (i > 0) await new Promise<void>((r) => setTimeout(r, 3000));
-      const res = await fetchWithUserAuthorization("/api/humanize/undetectable/document", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id }),
-      });
-      const data = (await res.json()) as { output?: string };
-      if (data.output?.trim()) return data.output.trim();
-    }
-    throw new Error("Undetectable AI timed out. Please try again.");
-  }, []);
-
   /* ── Humanize: run selected provider ── */
   const handleHumanize = useCallback(async (
     provider: "StealthGPT" | "UndetectableAI",
@@ -3047,32 +3028,14 @@ export default function FormatterEditorView({ onBack, onFinish }: Props) {
       if (IS_STANDALONE) {
         await CreditService.deductHumanizerCreditsForWords(wordCount);
       }
-      let humanizedText = "";
-      if (provider === "StealthGPT") {
-        const res = await fetchWithUserAuthorization("/api/humanize/stealthgpt", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt: essayText, rephrase: opts?.rephrase ?? false }),
-        });
-        const data = (await res.json()) as { result?: string; error?: string };
-        if (!res.ok || !data.result) throw new Error(data.error ?? "StealthGPT returned empty result.");
-        humanizedText = data.result.trim();
-      } else {
-        const res = await fetchWithUserAuthorization("/api/humanize/undetectable", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content: essayText, readability: opts?.readability ?? "University", purpose: opts?.purpose ?? "Essay", strength: opts?.strength ?? "More Human" }),
-        });
-        const sub = (await res.json()) as { output?: string; id?: string; documentId?: string; error?: string };
-        if (!res.ok) throw new Error(sub.error ?? "Undetectable AI submission failed.");
-        if (sub.output?.trim()) {
-          humanizedText = sub.output.trim();
-        } else {
-          const docId = sub.id ?? sub.documentId;
-          if (!docId) throw new Error("Undetectable AI did not return a document ID.");
-          humanizedText = await pollUndetectableDoc(String(docId));
-        }
-      }
+      const res = await fetchWithUserAuthorization("/api/humanize/stealthgpt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: essayText, rephrase: opts?.rephrase ?? false }),
+      });
+      const data = (await res.json()) as { result?: string; error?: string };
+      if (!res.ok || !data.result) throw new Error("The humanizer could not process this essay. Try again in a moment.");
+      const humanizedText = data.result.trim();
       if (!humanizedText) throw new Error("Humanizer returned empty text.");
       applyDocumentWithContent(humanizedText);
       setHumanizePhase({ kind: "done" });
@@ -3080,7 +3043,7 @@ export default function FormatterEditorView({ onBack, onFinish }: Props) {
     } catch (err) {
       setHumanizePhase({ kind: "error", message: err instanceof Error ? err.message : "Humanization failed.", snapshot });
     }
-  }, [pollUndetectableDoc, applyDocumentWithContent, showToast]);
+  }, [applyDocumentWithContent, showToast]);
 
   /* ── Humanize: intercept Finish button ── */
   const handleCoreFinish = useCallback((snapshot: ExportDocumentSnapshot) => {
@@ -3110,8 +3073,8 @@ export default function FormatterEditorView({ onBack, onFinish }: Props) {
       setHumanizePhase({ kind: "insufficient_credits", required, available, snapshot });
       return;
     }
-    setHumanizePhase({ kind: "pick_provider", snapshot });
-  }, []);
+    void handleHumanize("StealthGPT", snapshot);
+  }, [handleHumanize]);
 
   /* ── Standalone: handle login submit ── */
   const handleLoginGoogle = useCallback(async () => {
@@ -3148,7 +3111,7 @@ export default function FormatterEditorView({ onBack, onFinish }: Props) {
     setHumPanelError(null);
     setHumOutput("");
     try {
-      if (humProvider === "StealthGPT") {
+      {
         const res = await fetchWithUserAuthorization("/api/humanize/stealthgpt", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -3161,25 +3124,15 @@ export default function FormatterEditorView({ onBack, onFinish }: Props) {
           }),
         });
         const data = (await res.json()) as { result?: string; error?: string };
-        if (!res.ok || !data.result) throw new Error(data.error ?? "StealthGPT returned empty result.");
+        if (!res.ok || !data.result) throw new Error("The humanizer could not process this text. Try again in a moment.");
         setHumOutput(data.result.trim());
-      } else {
-        const res = await fetchWithUserAuthorization("/api/humanize/undetectable", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content: text, readability: uaiReadability, purpose: uaiPurpose, strength: uaiStrength }),
-        });
-        const data = (await res.json()) as { result?: string; output?: string; error?: string };
-        const result = data.result ?? data.output ?? "";
-        if (!res.ok || !result) throw new Error(data.error ?? "UndetectableAI returned empty result.");
-        setHumOutput(result.trim());
       }
     } catch (e) {
       setHumPanelError(e instanceof Error ? e.message : "Humanization failed.");
     } finally {
       setHumPanelLoading(false);
     }
-  }, [humInput, humProvider, stealthRephrase, stealthEducation, stealthStrength, stealthDetector, uaiReadability, uaiPurpose, uaiStrength, showToast]);
+  }, [humInput, stealthRephrase, stealthEducation, stealthStrength, stealthDetector, showToast]);
 
   /* ── Parse status ── */
   function renderParseStatus() {
@@ -4158,22 +4111,8 @@ export default function FormatterEditorView({ onBack, onFinish }: Props) {
                 className="w-full resize-none rounded-xl border border-[var(--ed-border)] bg-[var(--ed-surface-2)] px-3 py-2 text-[12px] leading-relaxed text-[var(--ed-status-text)] placeholder-[var(--ed-text-label)] outline-none transition focus:border-[#ea4335]/40 focus:ring-1 focus:ring-[#ea4335]/20"
               />
 
-              {/* Provider toggle */}
-              <div className="my-2 flex rounded-full glass-chip p-[3px]">
-                {(["StealthGPT", "UndetectableAI"] as const).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => { setHumProvider(p); setHumOutput(""); setHumPanelError(null); }}
-                    className={`flex-1 rounded-full py-1 text-[11px] font-semibold transition ${humProvider === p ? "bg-[#ea4335] text-white" : "text-[var(--ed-text-faint)] hover:text-[var(--ed-text-muted)]"}`}
-                  >
-                    {p === "StealthGPT" ? "StealthGPT" : "Undetectable"}
-                  </button>
-                ))}
-              </div>
-
-              {/* Provider-specific params */}
-              {humProvider === "StealthGPT" ? (
+              {/* Settings */}
+              {(
                 <div className="flex flex-col gap-1.5">
                   <div>
                     <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-[var(--ed-text-dim)]">Education Level</p>
@@ -4214,39 +4153,6 @@ export default function FormatterEditorView({ onBack, onFinish }: Props) {
                     >
                       <span className={`absolute top-[2px] h-4 w-4 rounded-full bg-white shadow transition-all ${stealthRephrase ? "left-[18px]" : "left-[2px]"}`} />
                     </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-1.5">
-                  <div>
-                    <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-[var(--ed-text-dim)]">Readability</p>
-                    <div className="flex flex-wrap gap-1">
-                      {["High School", "University", "Doctorate", "Journalist", "Marketing"].map((v) => (
-                        <button key={v} type="button" onClick={() => setUaiReadability(v)}
-                          className={`rounded-full px-2 py-[3px] text-[10.5px] font-medium transition ${uaiReadability === v ? "bg-[#ea4335] text-white" : "bg-[var(--ed-surface-4)] text-[var(--ed-text-faint)] hover:text-[var(--ed-text-muted)]"}`}
-                        >{v}</button>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-[var(--ed-text-dim)]">Purpose</p>
-                    <div className="flex flex-wrap gap-1">
-                      {["Essay", "Article", "Marketing", "Story", "Cover Letter", "Report"].map((v) => (
-                        <button key={v} type="button" onClick={() => setUaiPurpose(v)}
-                          className={`rounded-full px-2 py-[3px] text-[10.5px] font-medium transition ${uaiPurpose === v ? "bg-[#ea4335] text-white" : "bg-[var(--ed-surface-4)] text-[var(--ed-text-faint)] hover:text-[var(--ed-text-muted)]"}`}
-                        >{v}</button>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-[var(--ed-text-dim)]">Strength</p>
-                    <div className="flex flex-wrap gap-1">
-                      {["More Human", "Balanced", "More Readable"].map((v) => (
-                        <button key={v} type="button" onClick={() => setUaiStrength(v)}
-                          className={`rounded-full px-2 py-[3px] text-[10.5px] font-medium transition ${uaiStrength === v ? "bg-[#ea4335] text-white" : "bg-[var(--ed-surface-4)] text-[var(--ed-text-faint)] hover:text-[var(--ed-text-muted)]"}`}
-                        >{v}</button>
-                      ))}
-                    </div>
                   </div>
                 </div>
               )}
@@ -5599,7 +5505,7 @@ export default function FormatterEditorView({ onBack, onFinish }: Props) {
                       if (IS_STANDALONE) {
                         void handleStandaloneHumanizeGate(humanizePhase.snapshot);
                       } else {
-                        setHumanizePhase({ kind: "pick_provider", snapshot: humanizePhase.snapshot });
+                        void handleHumanize("StealthGPT", humanizePhase.snapshot);
                       }
                     }}
                     className="flex-1 rounded-[10px] border border-[var(--ed-border)] py-2.5 text-[14px] font-medium text-[var(--ed-text-muted)] transition hover:bg-[var(--ed-surface-4)] hover:text-[var(--ed-text)] active:translate-y-[1px]"
@@ -5610,59 +5516,14 @@ export default function FormatterEditorView({ onBack, onFinish }: Props) {
               </>
             )}
 
-            {/* ── Pick Provider ── */}
-            {humanizePhase.kind === "pick_provider" && (
-              <>
-                <h2 className="mb-1 text-[16px] font-semibold text-[var(--ed-text)]">Choose a humanizer</h2>
-                <p className="mb-4 text-[14px] text-[var(--ed-text-faint)]">Select which AI bypass service to use.</p>
-                <div className="mb-4 flex gap-3">
-                  {/* Undetectable AI */}
-                  <button
-                    type="button"
-                    onClick={() => void handleHumanize("UndetectableAI", humanizePhase.snapshot)}
-                    className="flex flex-1 flex-col items-center gap-2 rounded-[12px] border border-[var(--ed-border)] bg-[var(--ed-surface-5)] px-3 py-4 transition hover:border-[var(--ed-border-2)] hover:bg-[var(--ed-bg-pill)]"
-                  >
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0d2218] text-[#4ade80]">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M8 12s1.5-2 4-2 4 2 4 2" /><line x1="9" y1="9" x2="9.01" y2="9" /><line x1="15" y1="9" x2="15.01" y2="9" /></svg>
-                    </div>
-                    <span className="text-[13px] font-semibold text-[var(--ed-text)]">Undetectable AI</span>
-                    <span className="text-center text-[11px] text-[var(--ed-text-dim)]">Async · University level</span>
-                  </button>
-                  {/* StealthGPT */}
-                  <button
-                    type="button"
-                    onClick={() => void handleHumanize("StealthGPT", humanizePhase.snapshot)}
-                    className="flex flex-1 flex-col items-center gap-2 rounded-[12px] border border-[var(--ed-border)] bg-[var(--ed-surface-5)] px-3 py-4 transition hover:border-[var(--ed-border-2)] hover:bg-[var(--ed-bg-pill)]"
-                  >
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1e2a1a] text-[#86efac]">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2L2 7l10 5 10-5-10-5z" /><path d="M2 17l10 5 10-5" /><path d="M2 12l10 5 10-5" /></svg>
-                    </div>
-                    <span className="text-[13px] font-semibold text-[var(--ed-text)]">StealthGPT</span>
-                    <span className="text-center text-[11px] text-[var(--ed-text-dim)]">Instant · Standard tone</span>
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setHumanizePhase({ kind: "ask", snapshot: humanizePhase.snapshot })}
-                  className="w-full rounded-[10px] py-2 text-[13px] text-[var(--ed-text-dim)] transition hover:text-[var(--ed-text-muted)]"
-                >
-                  ← Back
-                </button>
-              </>
-            )}
-
             {/* ── Humanizing ── */}
             {humanizePhase.kind === "humanizing" && (
               <>
                 <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-[var(--ed-surface-4)]">
                   <span className="inline-block h-5 w-5 animate-spin rounded-full border-[3px] border-[#ea4335] border-t-transparent" />
                 </div>
-                <h2 className="mb-1 text-[16px] font-semibold text-[var(--ed-text)]">Humanizing with {humanizePhase.provider === "StealthGPT" ? "StealthGPT" : "Undetectable AI"}…</h2>
-                <p className="text-[14px] text-[var(--ed-text-faint)]">
-                  {humanizePhase.provider === "UndetectableAI"
-                    ? "Submitting to Undetectable AI and polling for results. This may take up to a minute."
-                    : "Sending your essay to StealthGPT. Usually completes in a few seconds."}
-                </p>
+                <h2 className="mb-1 text-[16px] font-semibold text-[var(--ed-text)]">Humanizing your essay…</h2>
+                <p className="text-[14px] text-[var(--ed-text-faint)]">Usually done in a few seconds.</p>
               </>
             )}
 
@@ -5677,7 +5538,7 @@ export default function FormatterEditorView({ onBack, onFinish }: Props) {
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => setHumanizePhase({ kind: "pick_provider", snapshot: humanizePhase.snapshot })}
+                    onClick={() => void handleHumanize("StealthGPT", humanizePhase.snapshot)}
                     className="flex-1 rounded-[10px] bg-[var(--ed-surface-4)] py-2.5 text-[14px] font-medium text-[var(--ed-text-muted)] transition hover:bg-[var(--ed-surface-6)]"
                   >
                     Try Again
